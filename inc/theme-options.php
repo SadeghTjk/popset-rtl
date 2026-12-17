@@ -45,7 +45,7 @@ function popset_handle_admin_actions() {
 			'enable_size_finder'      => ! empty( $raw['enable_size_finder'] ) ? '1' : '0',
 			'enable_wishlist'         => ! empty( $raw['enable_wishlist'] ) ? '1' : '0',
 			'enable_bottom_nav'       => ! empty( $raw['enable_bottom_nav'] ) ? '1' : '0',
-			'font_source'             => sanitize_text_field( $raw['font_source'] ?? 'vazirmatn_cdn' ),
+			'font_source'             => sanitize_text_field( $raw['font_source'] ?? 'yekanbakh_local' ),
 		);
 
 		update_option( 'popset_theme_options', $clean );
@@ -213,7 +213,7 @@ function popset_render_settings_page() {
 							<th>منبع فونت فارسی</th>
 							<td>
 								<select name="popset[font_source]">
-									<option value="vazirmatn_cdn" <?php selected( $opts['font_source'], 'vazirmatn_cdn' ); ?>>فونت وزیرمتن (Vazirmatn CDN - پیشنهادی)</option>
+									<option value="yekanbakh_local" <?php selected( 'custom' !== $opts['font_source'] ); ?>>یکان بخ (فونت داخلی قالب - پیشنهادی)</option>
 									<option value="custom" <?php selected( $opts['font_source'], 'custom' ); ?>>فونت اختصاصی / افزونه فونت سایت</option>
 								</select>
 							</td>

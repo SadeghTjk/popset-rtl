@@ -212,16 +212,28 @@ function popset_ajax_add_to_cart() {
 	$variation_id = (int) ( $_POST['variation_id'] ?? 0 );
 	$variation    = array();
 
+	// sanitize_text_field() strips %xx octets, which wipes non-Latin attribute slugs (e.g. Persian).
 	if ( ! empty( $_POST['variation'] ) && is_array( $_POST['variation'] ) ) {
 		foreach ( wp_unslash( $_POST['variation'] ) as $k => $v ) {
-			$variation[ sanitize_text_field( $k ) ] = sanitize_text_field( $v );
+			$key = sanitize_title( $k );
+			if ( 0 === strpos( $key, 'attribute_' ) && is_scalar( $v ) ) {
+				$variation[ $key ] = wp_strip_all_tags( (string) $v );
+			}
 		}
 	}
 
-	$added = WC()->cart->add_to_cart( $product_id, $quantity, $variation_id, $variation );
+	$passed = apply_filters( 'woocommerce_add_to_cart_validation', true, $product_id, $quantity, $variation_id, $variation );
+	$added  = $passed ? WC()->cart->add_to_cart( $product_id, $quantity, $variation_id, $variation ) : false;
+
 	if ( ! $added ) {
-		wp_send_json_error( array( 'message' => 'امکان افزودن این محصول به سبد خرید وجود ندارد (موجودی یا گزینه‌ها را بررسی کنید).' ) );
+		$errors  = wc_get_notices( 'error' );
+		$message = $errors ? wp_strip_all_tags( is_array( $errors[0] ) ? $errors[0]['notice'] : $errors[0] ) : 'امکان افزودن این محصول به سبد خرید وجود ندارد (موجودی یا گزینه‌ها را بررسی کنید).';
+		wc_clear_notices();
+		wp_send_json_error( array( 'message' => $message ) );
 	}
+
+	wc_clear_notices();
+	do_action( 'woocommerce_ajax_added_to_cart', $product_id );
 
 	wp_send_json_success( array(
 		'cart' => popset_get_cart_payload(),

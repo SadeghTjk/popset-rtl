@@ -1,6 +1,12 @@
+@font-face {
+  font-family: "YekanBakh";
+  src: url("../fonts/YekanBakhNoEn-VF.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
 .popset-admin-wrap {
   max-width: 1040px;
-  font-family: "Vazirmatn", Tahoma, sans-serif;
+  font-family: "YekanBakh", Tahoma, sans-serif;
 }
 .popset-admin-hero {
   background: linear-gradient(135deg, #4f46e5, #8b5cf6);
@@ -27,7 +33,6 @@
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: 20px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
 }
 .popset-card h2 {
   margin-top: 0;

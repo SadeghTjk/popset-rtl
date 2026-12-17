@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'POPSET_VERSION', '1.0.0' );
+define( 'POPSET_VERSION', '1.0.2' );
 define( 'POPSET_DIR', get_template_directory() );
 define( 'POPSET_URI', get_template_directory_uri() );
 
@@ -35,7 +35,7 @@ function popset_get_options() {
 		'enable_size_finder'      => '1',
 		'enable_wishlist'         => '1',
 		'enable_bottom_nav'       => '1',
-		'font_source'             => 'vazirmatn_cdn',
+		'font_source'             => 'yekanbakh_local',
 	);
 
 	$saved = get_option( 'popset_theme_options', array() );
@@ -80,10 +80,6 @@ function popset_setup() {
 			'max_columns'     => 4,
 		),
 	) );
-	add_theme_support( 'wc-product-gallery-zoom' );
-	add_theme_support( 'wc-product-gallery-lightbox' );
-	add_theme_support( 'wc-product-gallery-slider' );
-
 	register_nav_menus( array(
 		'primary' => 'منوی اصلی هدر (دسکتاپ)',
 		'footer'  => 'منوی دسترسی سریع فوتر',
@@ -93,15 +89,6 @@ add_action( 'after_setup_theme', 'popset_setup' );
 
 function popset_enqueue_assets() {
 	$opts = popset_get_options();
-
-	if ( 'vazirmatn_cdn' === $opts['font_source'] ) {
-		wp_enqueue_style(
-			'popset-vazirmatn',
-			'https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css',
-			array(),
-			'33.003'
-		);
-	}
 
 	wp_enqueue_style( 'popset-style', get_stylesheet_uri(), array(), POPSET_VERSION );
 
@@ -161,6 +148,40 @@ function popset_enqueue_assets() {
 	) );
 }
 add_action( 'wp_enqueue_scripts', 'popset_enqueue_assets' );
+
+function popset_preload_font() {
+	if ( 'custom' === popset_get_options()['font_source'] ) {
+		return;
+	}
+	printf(
+		'<link rel="preload" href="%s" as="font" type="font/woff2" crossorigin>' . "\n",
+		esc_url( POPSET_URI . '/assets/fonts/YekanBakhNoEn-VF.woff2' )
+	);
+}
+add_action( 'wp_head', 'popset_preload_font', 1 );
+
+function popset_is_custom_product_page() {
+	return function_exists( 'is_product' ) && is_product();
+}
+
+// The product page is fully theme-styled; WooCommerce and core block CSS only fight it.
+function popset_trim_wc_styles( $styles ) {
+	return popset_is_custom_product_page() ? array() : $styles;
+}
+add_filter( 'woocommerce_enqueue_styles', 'popset_trim_wc_styles' );
+
+function popset_dequeue_core_styles() {
+	if ( ! popset_is_custom_product_page() ) {
+		return;
+	}
+	foreach ( array( 'wp-block-library', 'wp-block-library-theme', 'classic-theme-styles', 'global-styles', 'wc-blocks-style' ) as $handle ) {
+		wp_dequeue_style( $handle );
+	}
+}
+add_action( 'wp_enqueue_scripts', 'popset_dequeue_core_styles', 100 );
+
+add_filter( 'woocommerce_product_description_heading', '__return_empty_string' );
+add_filter( 'woocommerce_product_additional_information_heading', '__return_empty_string' );
 
 function popset_enqueue_admin_assets( $hook ) {
 	$screen = get_current_screen();

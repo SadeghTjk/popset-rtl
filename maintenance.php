@@ -29,8 +29,9 @@ $phone     = $opts['support_phone'] ?? '';
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="robots" content="noindex, nofollow">
 	<title><?php bloginfo( 'name' ); ?> — در حال به‌روزرسانی</title>
-	<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+	<link rel="preload" href="<?php echo esc_url( get_template_directory_uri() . '/assets/fonts/YekanBakhNoEn-VF.woff2' ); ?>" as="font" type="font/woff2" crossorigin>
 	<style>
+		@font-face { font-family: "YekanBakh"; src: url("<?php echo esc_url( get_template_directory_uri() . '/assets/fonts/YekanBakhNoEn-VF.woff2' ); ?>") format("woff2"); font-weight: 100 1000; font-display: swap; }
 		:root {
 			--p: <?php echo esc_attr( $primary ); ?>;
 			--s: <?php echo esc_attr( $secondary ); ?>;
@@ -44,7 +45,7 @@ $phone     = $opts['support_phone'] ?? '';
 		html, body {
 			margin: 0;
 			min-height: 100dvh;
-			font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
+			font-family: "YekanBakh", system-ui, -apple-system, sans-serif;
 			background: radial-gradient(circle at 15% 15%, var(--surf) 0%, #f8fafc 45%, #fff 100%);
 			color: var(--ink);
 			display: grid;
@@ -84,7 +85,6 @@ $phone     = $opts['support_phone'] ?? '';
 			border-radius: 30px;
 			padding: 32px 24px 26px;
 			text-align: center;
-			box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.14);
 		}
 
 		.brand-pill {
@@ -134,7 +134,6 @@ $phone     = $opts['support_phone'] ?? '';
 			border-radius: 14px;
 			background: #fff;
 			border: 1px solid #e2e8f0;
-			box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
 			display: grid;
 			place-items: center;
 			font-size: 1.15rem;
@@ -213,7 +212,6 @@ $phone     = $opts['support_phone'] ?? '';
 			text-decoration: none;
 			color: #fff;
 			background: linear-gradient(135deg, var(--p), var(--s));
-			box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--p) 55%, transparent);
 			transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 		}
 		.btn-social:hover { transform: translateY(-2px) scale(1.03); }
@@ -221,7 +219,6 @@ $phone     = $opts['support_phone'] ?? '';
 			background: #fff;
 			color: var(--ink);
 			border: 1.5px solid #e2e8f0;
-			box-shadow: none;
 		}
 
 		.footer-meta {

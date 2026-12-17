@@ -695,47 +695,289 @@
   }
 
   /* --------------------------------------------------------------------------
-   * Single Product Page Enhancements (Gallery Thumbs + Variation Pills)
+   * Single Product Page: Gallery Sync, Variation Pills, Sticky CTA, AJAX Cart
    * -------------------------------------------------------------------------- */
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const scrollBehavior = () => (reduceMotion.matches ? 'auto' : 'smooth');
+
+  // Rect delta works for both RTL scrollLeft conventions and never scrolls the page itself
+  function scrollChildIntoStrip(strip, child, center = false) {
+    const s = strip.getBoundingClientRect();
+    const c = child.getBoundingClientRect();
+    if (!center && c.left >= s.left && c.right <= s.right) return;
+    const offset = center ? (s.width - c.width) / 2 : 0;
+    strip.scrollBy({ left: c.left - s.left - offset, behavior: scrollBehavior() });
+  }
+
   const pdpSlider = document.getElementById('popset-pdp-slider');
   const pdpThumbs = document.getElementById('popset-pdp-thumbs');
-  if (pdpSlider && pdpThumbs) {
-    pdpThumbs.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-slide-index]');
-      if (!btn) return;
-      const idx = Number(btn.dataset.slideIndex);
-      pdpThumbs.querySelectorAll('.pdp-thumb').forEach((t) => t.classList.remove('is-active'));
-      btn.classList.add('is-active');
-      // RTL scroll offset
-      const slide = pdpSlider.children[idx];
-      if (slide) slide.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  const pdpCurrent = document.getElementById('popset-pdp-current');
+  const pdpSlides = pdpSlider ? Array.from(pdpSlider.children) : [];
+
+  function goToSlide(idx) {
+    const slide = pdpSlides[idx];
+    if (slide) scrollChildIntoStrip(pdpSlider, slide);
+  }
+
+  if (pdpSlides.length > 1) {
+    const thumbs = pdpThumbs ? Array.from(pdpThumbs.querySelectorAll('.pdp-thumb')) : [];
+
+    const slideObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const idx = pdpSlides.indexOf(entry.target);
+        if (pdpCurrent) pdpCurrent.textContent = toFaDigits(idx + 1);
+        thumbs.forEach((t, i) => {
+          if (i === idx) t.setAttribute('aria-current', 'true');
+          else t.removeAttribute('aria-current');
+        });
+        if (thumbs[idx]) scrollChildIntoStrip(pdpThumbs, thumbs[idx], true);
+      });
+    }, { root: pdpSlider, threshold: 0.6 });
+    pdpSlides.forEach((s) => slideObserver.observe(s));
+
+    if (pdpThumbs) {
+      pdpThumbs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-slide-index]');
+        if (btn) goToSlide(Number(btn.dataset.slideIndex));
+      });
+    }
+  }
+
+  const pdpCartWrap = document.getElementById('popset-pdp-cart-form');
+  const pdpPrice = document.getElementById('popset-pdp-price');
+  const pdpStickyPrice = document.getElementById('popset-pdp-sticky-price');
+  const pdpDefaultPrice = pdpPrice ? pdpPrice.innerHTML : '';
+
+  function setPdpPrice(html) {
+    const value = html || pdpDefaultPrice;
+    if (pdpPrice) pdpPrice.innerHTML = value;
+    if (pdpStickyPrice) pdpStickyPrice.innerHTML = value;
+  }
+
+  function flashVariations() {
+    const table = pdpCartWrap?.querySelector('.variations');
+    if (!table) return;
+    table.classList.remove('needs-attention');
+    void table.offsetWidth;
+    table.classList.add('needs-attention');
+    setTimeout(() => table.classList.remove('needs-attention'), 1200);
+  }
+
+  // Upgrade WooCommerce variation <select>s into pills that mirror the select's live state
+  const wcVarForm = pdpCartWrap?.querySelector('.variations_form');
+  if (wcVarForm) {
+    const selects = Array.from(wcVarForm.querySelectorAll('.variations select'));
+    wcVarForm.classList.add('popset-enhanced-variations');
+
+    const renderPills = (select) => {
+      let wrap = select.nextElementSibling;
+      if (!wrap || !wrap.classList.contains('pill-options')) {
+        wrap = document.createElement('div');
+        wrap.className = 'pill-options';
+        wrap.setAttribute('role', 'group');
+        const label = wcVarForm.querySelector(`label[for="${CSS.escape(select.id)}"]`);
+        if (label) wrap.setAttribute('aria-label', label.textContent.trim());
+        select.after(wrap);
+      }
+
+      const options = Array.from(select.options).filter((o) => o.value);
+      const current = Array.from(wrap.children);
+      const unchanged = current.length === options.length
+        && current.every((btn, i) => btn.dataset.value === options[i].value);
+
+      if (!unchanged) {
+        wrap.replaceChildren(...options.map((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'option-pill';
+          btn.textContent = opt.textContent;
+          btn.dataset.value = opt.value;
+          return btn;
+        }));
+      }
+
+      let selectedText = '';
+      Array.from(wrap.children).forEach((btn, i) => {
+        const opt = options[i];
+        const isSelected = select.value === opt.value;
+        if (isSelected) selectedText = opt.textContent;
+        btn.disabled = opt.disabled;
+        btn.setAttribute('aria-pressed', String(isSelected));
+      });
+
+      const th = select.closest('tr')?.querySelector('th.label');
+      if (th) {
+        let badge = th.querySelector('.popset-selected-label');
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'popset-selected-label';
+          th.appendChild(badge);
+        }
+        badge.textContent = selectedText ? `: ${selectedText}` : '';
+      }
+    };
+
+    selects.forEach(renderPills);
+
+    wcVarForm.addEventListener('click', (e) => {
+      const pill = e.target.closest('.variations .option-pill');
+      if (!pill || pill.disabled) return;
+      const select = pill.parentElement.previousElementSibling;
+      if (!select || select.tagName !== 'SELECT') return;
+      select.value = select.value === pill.dataset.value ? '' : pill.dataset.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      renderPills(select);
+    });
+
+    const firstSlideImg = pdpSlides[0]?.querySelector('img');
+    const firstSlideOriginal = firstSlideImg
+      ? { src: firstSlideImg.src, srcset: firstSlideImg.srcset }
+      : null;
+
+    const restoreFirstSlide = () => {
+      if (!firstSlideImg || !firstSlideOriginal || firstSlideImg.src === firstSlideOriginal.src) return;
+      firstSlideImg.srcset = firstSlideOriginal.srcset;
+      firstSlideImg.src = firstSlideOriginal.src;
+    };
+
+    const showVariationImage = (variation) => {
+      if (!variation || !variation.image_id) return;
+      const idx = pdpSlides.findIndex((s) => Number(s.dataset.imageId) === Number(variation.image_id));
+      if (idx > -1) {
+        restoreFirstSlide();
+        goToSlide(idx);
+      } else if (firstSlideImg && variation.image?.src) {
+        firstSlideImg.srcset = variation.image.srcset || '';
+        firstSlideImg.src = variation.image.src;
+        goToSlide(0);
+      }
+    };
+
+    // WooCommerce fires these through jQuery only, so they can't be heard with addEventListener
+    const jq = window.jQuery;
+    if (jq) {
+      jq(wcVarForm)
+        .on('woocommerce_update_variation_values', () => selects.forEach(renderPills))
+        .on('found_variation', (e, variation) => {
+          setPdpPrice(variation.price_html);
+          showVariationImage(variation);
+        })
+        .on('reset_data', () => {
+          setPdpPrice('');
+          restoreFirstSlide();
+          selects.forEach(renderPills);
+        });
+    }
+  }
+
+  const pdpCartForm = pdpCartWrap?.querySelector('form.cart');
+  const isAjaxableForm = pdpCartForm
+    && !pdpCartForm.classList.contains('grouped_form')
+    && pdpCartForm.method.toLowerCase() === 'post';
+
+  if (pdpCartForm) {
+    // Replace WooCommerce's window.alert() for incomplete selections with inline feedback
+    pdpCartForm.addEventListener('click', (e) => {
+      const btn = e.target.closest('.single_add_to_cart_button');
+      if (!btn || !btn.classList.contains('disabled')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (btn.classList.contains('wc-variation-is-unavailable')) {
+        showToast('این ترکیب موجود نیست. گزینه دیگری انتخاب کنید.');
+      } else {
+        showToast(CFG.i18n?.selectOptions || 'لطفاً گزینه‌ها را انتخاب کنید.');
+        flashVariations();
+      }
+    }, true);
+  }
+
+  if (isAjaxableForm) {
+    pdpCartForm.addEventListener('submit', async (e) => {
+      const btn = pdpCartForm.querySelector('.single_add_to_cart_button');
+      const fd = new FormData(pdpCartForm);
+      if (e.submitter?.name) fd.set(e.submitter.name, e.submitter.value);
+
+      const productId = Number(fd.get('product_id') || fd.get('add-to-cart'));
+      if (!productId) return;
+      e.preventDefault();
+
+      const variation = {};
+      for (const [key, val] of fd) {
+        if (key.startsWith('attribute_')) variation[key] = val;
+      }
+
+      btn?.classList.add('is-loading');
+      try {
+        const json = await postAjax('popset_add_to_cart', {
+          product_id: productId,
+          quantity: Number(fd.get('quantity') || 1),
+          variation_id: Number(fd.get('variation_id') || 0),
+          variation,
+        });
+
+        if (json.success && json.data?.cart) {
+          updateCartUI(json.data.cart);
+          if (btn) {
+            const rect = btn.getBoundingClientRect();
+            burstConfetti(rect.left + rect.width / 2, rect.top);
+          }
+          showToast(CFG.i18n?.addedToCart || 'به سبد خرید اضافه شد!');
+          setTimeout(() => openSheet('popset-cart-sheet'), 260);
+        } else {
+          showToast(json.data?.message || CFG.i18n?.errorGeneric || 'خطا در افزودن به سبد خرید');
+        }
+      } catch (err) {
+        if (!pdpCartForm.querySelector('input[name="add-to-cart"]')) {
+          const hidden = document.createElement('input');
+          hidden.type = 'hidden';
+          hidden.name = 'add-to-cart';
+          hidden.value = String(productId);
+          pdpCartForm.appendChild(hidden);
+        }
+        HTMLFormElement.prototype.submit.call(pdpCartForm);
+      } finally {
+        btn?.classList.remove('is-loading');
+      }
     });
   }
 
-  // Upgrade WooCommerce <select> variations on Single Product Page into tactile pills
-  const wcVarForm = document.querySelector('.variations_form');
-  if (wcVarForm) {
-    wcVarForm.classList.add('popset-enhanced-variations');
-    wcVarForm.querySelectorAll('.variations select').forEach((select) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'pill-options';
+  function openTabForHash(hash) {
+    if (!hash || hash.length < 2) return;
+    let target = null;
+    try { target = document.querySelector(hash); } catch (err) { return; }
+    const tab = target?.closest('.pdp-tab');
+    if (!tab) return;
+    tab.open = true;
+    requestAnimationFrame(() => target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
+  }
 
-      Array.from(select.options).forEach((opt) => {
-        if (!opt.value) return;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'option-pill' + (select.value === opt.value ? ' is-selected' : '');
-        btn.textContent = opt.textContent;
-        btn.addEventListener('click', () => {
-          select.value = opt.value;
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-          wrap.querySelectorAll('.option-pill').forEach((b) => b.classList.remove('is-selected'));
-          btn.classList.add('is-selected');
-        });
-        wrap.appendChild(btn);
-      });
+  if (document.querySelector('.pdp-tab')) {
+    openTabForHash(location.hash);
+    window.addEventListener('hashchange', () => openTabForHash(location.hash));
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href^="#"]');
+      if (link && link.getAttribute('href') === location.hash) openTabForHash(location.hash);
+    });
+  }
 
-      select.parentNode.insertBefore(wrap, select.nextSibling);
+  const pdpSticky = document.getElementById('popset-pdp-sticky');
+  const pdpStickyCta = document.getElementById('popset-pdp-sticky-cta');
+  if (pdpSticky && pdpCartWrap) {
+    new IntersectionObserver(([entry]) => {
+      pdpSticky.classList.toggle('is-hidden', entry.isIntersecting);
+    }, { rootMargin: '0px 0px -140px 0px' }).observe(pdpCartWrap);
+  }
+
+  if (pdpStickyCta && pdpCartWrap) {
+    pdpStickyCta.addEventListener('click', () => {
+      const submitBtn = pdpCartWrap.querySelector('.single_add_to_cart_button');
+      if (submitBtn && !submitBtn.disabled && !submitBtn.classList.contains('disabled')) {
+        submitBtn.click();
+        return;
+      }
+      pdpCartWrap.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+      flashVariations();
     });
   }
 
